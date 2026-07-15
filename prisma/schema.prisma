@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Legacy JSON blob (courses/rooms/timeslots) — still used by GA ingest path.
+model InstitutionData {
+  id        String   @id @default("default")
+  payload   Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("institution_data")
+}
+
+/// Canonical subject master (codes like KCS34, BOE02).
+model SubjectCatalog {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  name       String
+  series     String?
+  stream     String?
+  category   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  assignments ClassSubjectAssignment[]
+
+  @@map("subject_catalog")
+}
+
+/// Class / batch (e.g. VAIML-2).
+model ClassSection {
+  id              String   @id @default(cuid())
+  sectionCode     String   @unique
+  studentCount    Int      @default(0)
+  coordinatorName String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  assignments     ClassSubjectAssignment[]
+
+  @@map("class_section")
+}
+
+/// Per-class subject requirement: periods per week.
+model ClassSubjectAssignment {
+  id             String   @id @default(cuid())
+  classSectionId String
+  subjectId      String
+  periodsPerWeek Int      @default(3)
+  classSection   ClassSection   @relation(fields: [classSectionId], references: [id], onDelete: Cascade)
+  subject        SubjectCatalog @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([classSectionId, subjectId])
+  @@map("class_subject_assignment")
+}
+
+/// One saved timetable run (we use slug `latest` for the active grid).
+model TimetableRun {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  configJson  Json
+  metricsJson Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  slots       TimetableSlotEntry[]
+
+  @@map("timetable_run")
+}
+
+model TimetableSlotEntry {
+  id             String       @id @default(cuid())
+  timetableRunId String
+  day            String
+  timeLabel      String
+  subject        String?
+  teacher        String?
+  roomId         String?
+  courseId       String?
+  classSection   String?
+  subjectCode    String?
+  timetableRun   TimetableRun @relation(fields: [timetableRunId], references: [id], onDelete: Cascade)
+
+  @@index([timetableRunId])
+  @@map("timetable_slot_entry")
+}
